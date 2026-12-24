@@ -175,7 +175,7 @@ function j2g(jy,jm,jd){jy+=1595;let days=-355668+365*jy+Math.floor(jy/33)*8+Math
  let gd=days+1;const sal=[0,31,((gy%4===0&&gy%100!==0)||gy%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];let gm=0;for(gm=0;gm<13&&gd>sal[gm];gm++)gd-=sal[gm];return[gy,gm,gd]}
 function daysLeft(dl){const m=/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(fa2en(dl||''));if(!m)return null;const g=j2g(+m[1],+m[2],+m[3]),d=new Date(g[0],g[1]-1,g[2]),t=new Date();t.setHours(0,0,0,0);return Math.round((d-t)/864e5)}
 /* ---- دسترسی صاحب مراسم (مخزن خصوصی جدا: share/<eid>.json) ---- */
-const shareRepo=()=>LS('hk-share')||'';
+const shareRepo=()=>S.creds?S.creds.o+'/'+S.creds.r:'';   /* فایل اشتراک در همان مخزن داده (hall-data) است */
 function shareSnap(ev){const q=quote(ev);return{v:1,eid:ev.eid,key:ev.share.key,locked:false,deadline:ev.deadline||'',kind:ev.kind,title:ev.title,bride:ev.bride,groom:ev.groom,person:ev.person,date:ev.date,start:ev.start,end:ev.end,meal:ev.meal,plan:ev.plan,
  tables:tabs(ev).map(t=>({id:t.id,n:t.n,x:t.x,y:t.y,kind:t.kind,side:t.side,seats:t.seats,guests:t.guests|0,fam:t.fam||null,rel:t.rel||'',tu:t.tu||0})),
  pricing:{per:q.lines.filter(l=>l.per).map(l=>({n:l.n,p:l.unit})),flat:q.lines.filter(l=>!l.per).map(l=>({n:l.n,p:l.total}))},updated:now()}}
@@ -190,7 +190,7 @@ async function syncShare(ev){const rp=shareRepo();if(!rp||!ev.share||!ev.share.k
 async function revokeShare(ev){const rp=shareRepo(),path='/repos/'+rp+'/contents/share/'+ev.eid+'.json',g=await gh('GET',path);
  if(rp&&g.s===200){const r=await putJson(path,{v:1,eid:ev.eid,locked:true,updated:now()},g.j.sha);if(r.s!==200&&r.s!==201)throw httpErr(r)}ev.share=null;touchEvent(ev)}
 function newShare(ev){ev.share={key:rnd(24),created:now(),last:0};touchEvent(ev);sync(false)}
-function shareLink(ev){const pub=LS('hk-pub')||'',m=/^([^\/\s]+)\/([^\/\s]+)$/.exec(pub),tok=LS('hk-ctoken')||'';if(!ev.share||!m||!tok||!shareRepo())return'';
+function shareLink(ev){const pub=LS('hk-pub')||'',m=/^([^\/\s]+)\/([^\/\s]+)$/.exec(pub),tok=(S.creds&&S.creds.t)||'';if(!ev.share||!m||!tok||!shareRepo())return'';
  return'https://'+m[1]+'.github.io/'+m[2]+'/#'+new URLSearchParams({e:ev.eid,k:ev.share.key,t:tok,r:shareRepo()}).toString()}
 /* ---- چرخه‌ی همگام‌سازی ---- */
 const CFG={deb:8000,poll:45000};
@@ -199,7 +199,7 @@ let qPull=false,qPush=false;
 async function sync(push){if(busy||!S.creds){if(busy){if(push)qPush=true;else qPull=true}return}busy=true;setStatus('sync');
  try{if(push){for(const eid of[...S.dirty])await pushEvent(eid);if(S.mineDirty)await pushMine();if(ROLE==='admin'&&S.pricesDirty)await pushPrices()}
   else{if(ROLE==='admin'){for(const eid of[...S.dirty])await pushEvent(eid);if(S.pricesDirty)await pushPrices()}if(S.mineDirty||(S.mine&&now()-(S.mine.seen||0)>60000))await pushMine()}
-  if(!push){await pullEvents();await pullScans();if(ROLE==='admin'){await pullPrices();for(const ev of Object.values(S.ev))if(!ev.deleted&&ev.share)await syncShare(ev)}}
+  if(!push){await pullEvents();await pullScans();if(ROLE==='admin'){await pullPrices();for(const ev of Object.values(S.ev))if(!ev.deleted&&ev.share){try{await syncShare(ev)}catch(e){S.shareErr=(e&&e.message)||'خطا'}}}}
   S.last=now();persist();setStatus('ok');S.onChange()}
  catch(e){if(e.auth&&e.dead){authLost(e.dead)}else if(e.rate)setStatus('err','سقف درخواست GitHub پر شد؛ کمی بعد دوباره تلاش می‌شود.');else setStatus('err',(e&&e.message)||'خطای شبکه')}
  finally{busy=false;if(qPull){qPull=false;qPush=false;setTimeout(()=>sync(false),300)}else if(qPush){qPush=false;setTimeout(()=>sync(true),300)}}}
