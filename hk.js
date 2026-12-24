@@ -110,7 +110,7 @@ async function pushEvent(eid){const e=S.ev[eid];if(!e)return;
 function touchTable(ev,t){t.tu=now();ev.updated=now();S.dirty.add(ev.eid);persist();sched()}
 function touchEvent(ev){ev.mu=now();ev.updated=now();S.dirty.add(ev.eid);persist();sched()}
 function newEvent(meta){let eid;do{eid=rnd(8)}while(S.ev[eid]);
- const ev=Object.assign({eid,secret:rnd(32),title:'',date:'',start:'19:00',end:'23:00',meal:'dinner',bride:{fn:'',ln:''},groom:{fn:'',ln:''},svc:['dinner','tea','fruit','dessert'],seats:8,tcount:0,plan:null,tables:[],created:now(),mu:now(),updated:now(),deleted:false},meta||{});
+ const ev=Object.assign({eid,secret:rnd(32),title:'',date:'',start:'19:00',end:'23:00',meal:'dinner',bride:{fn:'',ln:''},groom:{fn:'',ln:''},kind:'wedding',person:{title:'',fn:'',ln:'',age:''},deadline:'',fin:{entry:false,mode:'food',food:'',selfPkg:'',light:'',proto:'',flower:''},share:null,vipRings:1,svc:['dinner','tea','fruit','dessert'],seats:8,tcount:0,plan:null,tables:[],created:now(),mu:now(),updated:now(),deleted:false},meta||{});
  S.ev[eid]=ev;S.dirty.add(eid);persist();sched();return eid}
 
 /* ---- اسکن‌ها (ورود و پذیرایی) ---- */
@@ -128,8 +128,8 @@ function entList(tid){const o=[];for(const d of allScans())for(const x of((d.ent
 const entered=tid=>entList(tid).reduce((s,x)=>s+x.n,0);
 function servedAt(tid,sv){let b=0;for(const d of allScans()){const t=(((d.srv||{})[tid])||{})[sv];if(t&&(!b||t<b))b=t}return b}
 function servedBy(tid,sv){let b=0,nm='';for(const d of allScans()){const t=(((d.srv||{})[tid])||{})[sv];if(t&&(!b||t<b)){b=t;nm=d.name||''}}return nm}
-function recordEntry(tid,n){const m=S.mine;(m.ent[tid]=m.ent[tid]||[]).push([now(),n]);m.st=m.st||{};S.mineDirty=true;persist();sched()}
-function recordServe(tid,svs){const m=S.mine;m.srv[tid]=m.srv[tid]||{};const t=now();for(const k of svs)if(!m.srv[tid][k])m.srv[tid][k]=t;S.mineDirty=true;persist();sched()}
+function recordEntry(tid,n){const m=S.mine;(m.ent[tid]=m.ent[tid]||[]).push([now(),n]);m.st=m.st||{};S.mineDirty=true;persist();sched(2500)}
+function recordServe(tid,svs){const m=S.mine;m.srv[tid]=m.srv[tid]||{};const t=now();for(const k of svs)if(!m.srv[tid][k])m.srv[tid][k]=t;S.mineDirty=true;persist();sched(2500)}
 function setName(n){if(!S.mine)return;S.mine.name=String(n||'').trim();S.mineDirty=true;persist();sched()}
 function deviceList(){const a=[];for(const d of Object.values(S.scans))a.push({dev:d.dev,name:d.name||'',kind:d.kind,seen:d.seen||0,on:now()-(d.seen||0)<ONLINE_MS});return a.sort((x,y)=>y.seen-x.seen)}
 
@@ -144,17 +144,68 @@ async function parseCode(ev,code){code=String(code||'').trim();
  if(type==='card'&&!t.fam)return{ok:false,why:'کارت لغو شده است'};
  return{ok:true,type,t}}
 
+
+/* ---- قیمت‌ها (فایل prices.json؛ فقط ادمین) ---- */
+const PK=['vip1','vip2','vip3','eco'],PKN={vip1:'VIP 1',vip2:'VIP 2',vip3:'VIP 3',eco:'اقتصادی'};
+const KINDS={wedding:{n:'عروسی',i:'💍'},birthday:{n:'تولد',i:'🎂'},funeral:{n:'ختم',i:'🕊'}};
+function defaultPrices(){const F=[['چلوکباب کوبیده',650],['چلوکباب برگ',950],['چلوکباب سلطانی',1100],['چلو جوجه‌کباب (با استخوان)',700],['زرشک‌پلو با مرغ',600],['باقالی‌پلو با ماهیچه',1200],['چلو خورشت قیمه',650],['چلو خورشت قورمه‌سبزی',650],['چلو خورشت فسنجان',750],['ته‌چین مرغ مجلسی',650],['چلو شیشلیک',1350],['چلو ماهی',900]];
+ const pk=a=>({vip1:a[0]*1000,vip2:a[1]*1000,vip3:a[2]*1000,eco:a[3]*1000});
+ return{v:1,mu:0,entry:{n:'ورودی تالار',p:15000000},foods:F.map((f,i)=>({id:'f'+(i+1),n:f[0],p:f[1]*1000})),self:pk([900,1100,1400,700]),
+  svc:{tea:30000,nescafe:45000,fruit:80000,dessert:120000,sweets:60000,icecream:70000,drinks:50000},light:pk([15000,25000,40000,8000]),proto:pk([10000,18000,30000,5000]),flower:pk([20000,35000,60000,10000])}}
+S.prices=LS('hk-prices')||defaultPrices();S.pricesDirty=!!LS('hk-pdirty');S.psha=LS('hk-psha')||'';
+function savePrices(){S.prices.mu=now();S.pricesDirty=true;LS('hk-prices',S.prices);LS('hk-pdirty',1);sched()}
+async function pullPrices(){const g=await gh('GET',repo()+'/contents/prices.json');
+ if(g.s===404){S.pricesDirty=true;return}if(g.s!==200)throw httpErr(g);if(g.j.sha===S.psha)return;
+ const o=await getJson(repo()+'/contents/prices.json');S.psha=g.j.sha;if(o&&o.v&&(o.mu||0)>=(S.prices.mu||0)&&!S.pricesDirty){S.prices=o;LS('hk-prices',o)}LS('hk-psha',S.psha)}
+async function pushPrices(){for(let i=0;i<3;i++){const r=await putJson(repo()+'/contents/prices.json',S.prices,S.psha||undefined);
+ if(r.s===200||r.s===201){S.psha=r.j.content.sha;S.pricesDirty=false;LS('hk-pdirty',null);LS('hk-psha',S.psha);return}
+ if(r.s===409||r.s===422){const g=await gh('GET',repo()+'/contents/prices.json');S.psha=g.s===200?g.j.sha:'';continue}throw httpErr(r)}}
+const money=n=>toFa(Math.round(n||0).toString().replace(/\B(?=(\d{3})+(?!\d))/g,'٬'))+' تومان';
+/* محاسبه‌ی هزینه: پذیرایی/غذا بر اساس تعداد نفرات؛ ورودی، نورپردازی، تشریفات و گل‌آرایی ثابت */
+function quote(ev,P){P=P||S.prices;const f=ev.fin||{},L=[];let persons=0;for(const t of tabs(ev))if(t.fam)persons+=t.guests|0;
+ const per=(n,p)=>L.push({n,unit:p,qty:persons,total:p*persons,per:true}),flat=(n,p)=>L.push({n,unit:p,qty:1,total:p,per:false});
+ if(f.entry&&P.entry)flat(P.entry.n||'ورودی تالار',P.entry.p||0);
+ if(ev.meal!=='after'){if(f.mode==='food'&&f.food){const fo=(P.foods||[]).find(x=>x.id===f.food);if(fo)per('غذا: '+fo.n,fo.p)}else if(f.mode==='self'&&f.selfPkg&&P.self&&P.self[f.selfPkg]!=null)per('سلف سرویس '+PKN[f.selfPkg],P.self[f.selfPkg])}
+ for(const k of ev.svc||[])if(k!=='dinner'&&P.svc&&P.svc[k]!=null)per('پذیرایی: '+svName(k),P.svc[k]);
+ for(const [k,lb] of[['light','نورپردازی'],['proto','تشریفات'],['flower','گل‌آرایی']])if(f[k]&&P[k]&&P[k][f[k]]!=null)flat(lb+' '+PKN[f[k]],P[k][f[k]]);
+ return{persons,lines:L,total:L.reduce((a,x)=>a+x.total,0)}}
+/* ---- تاریخ شمسی ---- */
+function j2g(jy,jm,jd){jy+=1595;let days=-355668+365*jy+Math.floor(jy/33)*8+Math.floor(((jy%33)+3)/4)+jd+(jm<7?(jm-1)*31:(jm-7)*30+186);let gy=400*Math.floor(days/146097);days%=146097;
+ if(days>36524){gy+=100*Math.floor(--days/36524);days%=36524;if(days>=365)days++}gy+=4*Math.floor(days/1461);days%=1461;if(days>365){gy+=Math.floor((days-1)/365);days=(days-1)%365}
+ let gd=days+1;const sal=[0,31,((gy%4===0&&gy%100!==0)||gy%400===0)?29:28,31,30,31,30,31,31,30,31,30,31];let gm=0;for(gm=0;gm<13&&gd>sal[gm];gm++)gd-=sal[gm];return[gy,gm,gd]}
+function daysLeft(dl){const m=/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(fa2en(dl||''));if(!m)return null;const g=j2g(+m[1],+m[2],+m[3]),d=new Date(g[0],g[1]-1,g[2]),t=new Date();t.setHours(0,0,0,0);return Math.round((d-t)/864e5)}
+/* ---- دسترسی صاحب مراسم (مخزن خصوصی جدا: share/<eid>.json) ---- */
+const shareRepo=()=>LS('hk-share')||'';
+function shareSnap(ev){const q=quote(ev);return{v:1,eid:ev.eid,key:ev.share.key,locked:false,deadline:ev.deadline||'',kind:ev.kind,title:ev.title,bride:ev.bride,groom:ev.groom,person:ev.person,date:ev.date,start:ev.start,end:ev.end,meal:ev.meal,plan:ev.plan,
+ tables:tabs(ev).map(t=>({id:t.id,n:t.n,x:t.x,y:t.y,kind:t.kind,side:t.side,seats:t.seats,guests:t.guests|0,fam:t.fam||null,rel:t.rel||'',tu:t.tu||0})),
+ pricing:{per:q.lines.filter(l=>l.per).map(l=>({n:l.n,p:l.unit})),flat:q.lines.filter(l=>!l.per).map(l=>({n:l.n,p:l.total}))},updated:now()}}
+async function syncShare(ev){const rp=shareRepo();if(!rp||!ev.share||!ev.share.key)return;const path='/repos/'+rp+'/contents/share/'+ev.eid+'.json',g=await gh('GET',path);let remote=null,sha='';
+ if(g.s===200){sha=g.j.sha;try{remote=JSON.parse(dec.decode(unb64(String(g.j.content).replace(/\n/g,''))))}catch(e){}}else if(g.s!==404)throw httpErr(g);
+ let ch=false;if(remote&&remote.key===ev.share.key&&!remote.locked)for(const rt of remote.tables||[]){const t=tabs(ev).find(x=>x.id===rt.id);if(!t||(rt.tu||0)<=(t.tu||0))continue;
+  t.fam=rt.fam?{fn:rt.fam.fn||'',ln:rt.fam.ln||'',mob:rt.fam.mob||''}:null;t.rel=rt.rel||'';t.guests=t.fam?Math.min(Math.max(1,rt.guests|0),t.seats|0):0;t.tu=rt.tu;ev.share.last=Math.max(ev.share.last||0,rt.tu);ch=true}
+ if(ch){ev.updated=now();S.dirty.add(ev.eid);persist()}
+ const sn=shareSnap(ev),strip=o=>{const c=Object.assign({},o);delete c.updated;return canon(c)};
+ if(remote&&strip(remote)===strip(sn))return;
+ const r=await putJson(path,sn,sha||undefined);if(r.s!==200&&r.s!==201)throw httpErr(r)}
+async function revokeShare(ev){const rp=shareRepo(),path='/repos/'+rp+'/contents/share/'+ev.eid+'.json',g=await gh('GET',path);
+ if(rp&&g.s===200){const r=await putJson(path,{v:1,eid:ev.eid,locked:true,updated:now()},g.j.sha);if(r.s!==200&&r.s!==201)throw httpErr(r)}ev.share=null;touchEvent(ev)}
+function newShare(ev){ev.share={key:rnd(24),created:now(),last:0};touchEvent(ev);sync(false)}
+function shareLink(ev){const pub=LS('hk-pub')||'',m=/^([^\/\s]+)\/([^\/\s]+)$/.exec(pub),tok=LS('hk-ctoken')||'';if(!ev.share||!m||!tok||!shareRepo())return'';
+ return'https://'+m[1]+'.github.io/'+m[2]+'/#'+new URLSearchParams({e:ev.eid,k:ev.share.key,t:tok,r:shareRepo()}).toString()}
 /* ---- چرخه‌ی همگام‌سازی ---- */
-function sched(){clearTimeout(ftm);ftm=setTimeout(()=>sync(true),1500)}
-async function sync(push){if(busy||!S.creds)return;busy=true;setStatus('sync');
- try{if(push){for(const eid of[...S.dirty])await pushEvent(eid);if(S.mineDirty)await pushMine()}
-  else{if(ROLE==='admin')for(const eid of[...S.dirty])await pushEvent(eid);if(S.mineDirty||(S.mine&&now()-(S.mine.seen||0)>60000))await pushMine()}
-  if(!push){await pullEvents();await pullScans()}
+const CFG={deb:8000,poll:45000};
+function sched(ms){clearTimeout(ftm);ftm=setTimeout(()=>sync(true),ms||CFG.deb)}
+let qPull=false,qPush=false;
+async function sync(push){if(busy||!S.creds){if(busy){if(push)qPush=true;else qPull=true}return}busy=true;setStatus('sync');
+ try{if(push){for(const eid of[...S.dirty])await pushEvent(eid);if(S.mineDirty)await pushMine();if(ROLE==='admin'&&S.pricesDirty)await pushPrices()}
+  else{if(ROLE==='admin'){for(const eid of[...S.dirty])await pushEvent(eid);if(S.pricesDirty)await pushPrices()}if(S.mineDirty||(S.mine&&now()-(S.mine.seen||0)>60000))await pushMine()}
+  if(!push){await pullEvents();await pullScans();if(ROLE==='admin'){await pullPrices();for(const ev of Object.values(S.ev))if(!ev.deleted&&ev.share)await syncShare(ev)}}
   S.last=now();persist();setStatus('ok');S.onChange()}
  catch(e){if(e.auth&&e.dead){authLost(e.dead)}else if(e.rate)setStatus('err','سقف درخواست GitHub پر شد؛ کمی بعد دوباره تلاش می‌شود.');else setStatus('err',(e&&e.message)||'خطای شبکه')}
- finally{busy=false}}
-function start(){stop();sync(false);timer=setInterval(()=>sync(false),15000)}
+ finally{busy=false;if(qPull){qPull=false;qPush=false;setTimeout(()=>sync(false),300)}else if(qPush){qPush=false;setTimeout(()=>sync(true),300)}}}
+function start(poll){stop();CFG.poll=poll||CFG.poll;sync(false);timer=setInterval(()=>sync(false),CFG.poll);
+ if(!start.v){start.v=1;document.addEventListener('visibilitychange',()=>{if(document.hidden&&S.creds)sync(true)})}}
 const stats=ev=>{let fam=0,seats=0,guests=0,ent=0,vip=0;for(const t of tabs(ev)){seats+=t.seats|0;if(t.fam){fam++;guests+=t.guests|0;ent+=entered(t.id)}}return{tables:tabs(ev).length,fam,seats,guests,ent}};
-return{S,SERVICES,svName,svIcon,LS,esc,rnd,fa2en,nz,toFa,normMob,okMob,sigCard,sigTag,mobHash,sha256hex,now,canon,tabs,fullName,init,login,wipe,start,stop,sync,sched,newEvent,touchTable,touchEvent,persist,parseCode,
+return{CFG,PK,PKN,KINDS,defaultPrices,savePrices,quote,money,j2g,daysLeft,newShare,revokeShare,shareLink,syncShare,shareRepo,S,SERVICES,svName,svIcon,LS,esc,rnd,fa2en,nz,toFa,normMob,okMob,sigCard,sigTag,mobHash,sha256hex,now,canon,tabs,fullName,init,login,wipe,start,stop,sync,sched,newEvent,touchTable,touchEvent,persist,parseCode,
  recordEntry,recordServe,setName,entered,entList,servedAt,servedBy,deviceList,allScans,stats,gh,repo,getJson,putJson,b64,enc,VERSION,REPO}})();
 if(typeof module!=='undefined')module.exports=HK;

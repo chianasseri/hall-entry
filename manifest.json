@@ -1,7 +1,7 @@
 {
- "name": "پذیرش تالار",
+ "name": "مراسم‌یار — پذیرش",
  "short_name": "پذیرش",
- "id": "./hall-entry",
+ "id": "./mrasemyar-entry",
  "lang": "fa",
  "dir": "rtl",
  "start_url": "./index.html",

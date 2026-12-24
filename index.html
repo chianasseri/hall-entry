@@ -2,8 +2,8 @@
 <html lang="fa" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>پذیرش تالار</title><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#0f766e">
-<link rel="stylesheet" href="hall.css?v=1"><style>:root{--pr:#0f766e;--pr2:#14b8a6}</style></head><body>
-<header><b>🚪 پذیرش تالار</b><span id="st"></span><button onclick="HK.sync(false)" title="همگام‌سازی">🔄</button></header>
+<link rel="stylesheet" href="hall.css?v=3"><style>:root{--pr:#0f766e;--pr2:#14b8a6}</style></head><body>
+<header><span id="hl" style="width:44px;height:34px;display:inline-block"></span><b>مراسم‌یار • پذیرش</b><span id="st"></span><button onclick="HK.sync(false)" title="همگام‌سازی">🔄</button></header>
 <main id="login" hidden><section><h3>اتصال با توکن</h3><p class="hint">توکنی را که از مدیر گرفتید وارد کنید. فقط یک‌بار لازم است؛ توکن و اطلاعات تالار در همین گوشی ذخیره می‌شود.</p><input id="tok" class="l" type="password" placeholder="github_pat_..." autocomplete="off"><input id="dname" placeholder="نام این دستگاه (مثلاً درب ورودی ۱)"><details><summary class="hint">پیشرفته</summary><input id="advrepo" class="l" placeholder="فقط اگر لازم شد: نام‌کاربری/hall-data"></details><div class="hint" id="msg"></div><button style="width:100%" id="bgo" onclick="doLogin()">🔓 اتصال</button></section></main>
 <div id="app" hidden><main>
 <section><select id="evsel" onchange="HK.LS('hk-active',this.value);render()"></select><div id="evinfo" class="hint"></div>
@@ -14,13 +14,13 @@
 <section><h3>آخرین ورودها</h3><div id="recent"></div></section>
 </main></div>
 <div id="sheetbg" onclick="AP.closeSheet()"></div><div id="sheet"></div><div id="toast"></div>
-<script src="hk.js?v=1"></script><script src="hplan.js?v=1"></script><script src="happ.js?v=1"></script><script src="jsQR.js"></script><script src="hscan.js?v=1"></script>
+<script src="hlogo.js?v=3"></script><script src="hk.js?v=3"></script><script src="hplan.js?v=3"></script><script src="happ.js?v=3"></script><script src="jsQR.js"></script><script src="hscan.js?v=3"></script>
 <script>
 const {$,toast,beep,cur}=AP,toFa=HK.toFa,esc=HK.esc;
 HK.init('entry','entry');let curT=null,cnt=1;
 HK.S.onChange=()=>render();HK.S.onStatus=AP.statusUI;HK.S.onAuthLost=m=>{show(false);$('#msg').className='hint er';$('#msg').textContent=m};
 function show(on){$('#login').hidden=on;$('#app').hidden=!on}
-function doLogin(){AP.doLogin(()=>{show(true);HK.start();render()})}
+function doLogin(){AP.doLogin(()=>{show(true);HK.start(20000);render()})}
 function startCam(){if(!cur())return toast('اول رویداد را همگام کنید (🔄)');SC.start($('#v'),$('#c'),onCode,toast,$('#tb'),$('#dbg'))}
 async function onCode(code){const ev=cur();if(!ev)return;const r=await HK.parseCode(ev,code);
  if(!r.ok){beep(false);return bad(r.why)}
@@ -48,6 +48,7 @@ function render(){AP.evSel();const ev=cur();$('#evinfo').textContent=ev?(HK.toFa
  $('#s1').textContent=toFa(g);$('#s2').textContent=toFa(e);$('#s3').textContent=toFa(Math.max(0,g-e));$('#pb').style.width=(g?Math.min(100,Math.round(e*100/g)):0)+'%';
  const all=[];if(ev)for(const t of HK.tabs(ev))if(t.fam)for(const x of HK.entList(t.id))all.push(Object.assign({t},x));all.sort((a,b)=>b.ts-a.ts);
  $('#recent').innerHTML=all.slice(0,8).map(x=>'<div class="item"><div class="n">'+toFa(x.t.n)+'</div><div class="m"><b>'+esc(HK.fullName(x.t.fam))+'</b><small>'+toFa(x.n)+' نفر • '+AP.fmtT(x.ts)+'</small></div></div>').join('')||'<div class="empty">هنوز ورودی ثبت نشده</div>';renderList()}
+$('#hl').innerHTML=logoSvg('#fff');
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-if(HK.S.creds){show(true);HK.start();render()}else show(false);
+if(HK.S.creds){show(true);HK.start(20000);render()}else show(false);
 </script></body></html>
